@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Escala 6x2 — Gerador Rápido</title>
+  <link rel="manifest" href="/manifest.json" />
+  <style>
+    /* Minimal reset + simple table style */
+    body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; margin: 0; padding: 16px; background: #f7fafc; color: #111827; }
+    .container { max-width: 1200px; margin: 0 auto; }
+    header h1 { margin: 0 0 8px 0; }
+    .card { background: white; padding: 12px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); margin-bottom: 12px; }
+    input, button { font: inherit; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid #e5e7eb; padding: 6px; text-align: center; font-size: 12px; }
+    .sticky { position: sticky; left: 0; background: white; text-align: left; padding-left: 8px; }
+    .green { background: #dcfce7; }
+    .red { background: #fee2e2; color: #b91c1c; }
+    .controls { display:flex; gap:8px; flex-wrap:wrap; }
+    .inputs { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  </style>
+</head>
+<body>
+  <div id="root" class="container"></div>
+
+  <!-- React + Babel (transpila JSX no navegador) -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/babel-standalone@6/babel.min.js"></script>
+
+  <script type="text/babel">
+  const { useState, useMemo } = React;
+
+  function App() {
+    const defaultEmployees = Array.from({ length: 12 }, (_, i) => ({
+      id: i+1, name: `Funcionário ${i+1}`, offset: i % 8
+    }));
+    const [employees, setEmployees] = useState(defaultEmployees);
+    const [startDate, setStartDate] = useState(new Date().toISOString().slice(0,10));
+    const [days, setDays] = useState(60);
+    const [showOnlyWorking, setShowOnlyWorking] = useState(false);
+
+    const updateEmployee = (idx, key, value) => {
+      setEmployees(prev => { const c = [...prev]; c[idx] = {...c[idx], [key]: value}; return c; });
+    };
+    const addEmployee = () => { if (employees.length>=20) return; setEmployees(prev=>[...prev,{id:prev.length+1,name:`Funcionário ${prev.length+1}`,offset:0}]); };
+    const removeEmployee = (idx) => setEmployees(prev => prev.filter((_,i)=>i!==idx));
+
+    const dates = useMemo(()=>{
+      const arr = [];
+      const s = new Date(startDate + "T00:00:00");
+      for (let i=0;i<days;i++){ const d = new Date(s); d.setDate(s.getDate()+i); arr.push(d); }
+      return arr;
+    }, [startDate, days]);
+
+    const cellValue = (empOffset, dayIndex) => {
+      const phase = (dayIndex + empOffset) % 8;
+      return phase < 6 ? "TRABALHO" : "FOLGA";
+    };
+
+    const exportCSV = () => {
+      const headers = ["Nome", ...dates.map(d=>d.toISOString().slice(0,10))];
+      const rows = employees.map((emp,i)=> [emp.name, ...dates.map((_,di)=>cellValue(parseInt(emp.offset||0), di))]);
+      const csv = [headers, ...rows].map(r=> r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(",")).join("\n");
+      const blob = new Blob([csv], {type: "text/csv;charset=utf-8;"});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a"); a.href = url; a.download = `escala_6x2_${startDate}.csv`; a.click(); URL.revokeObjectURL(url);
+    };
+
+    return (
+      <div>
+        <header className="card">
+          <h1>Escala 6x2 — Gerador Rápido</h1>
+          <p>Insira nomes, offsets e gere o calendário. Exporta CSV. (PWA-ready)</p>
+        </header>
+
+        <div className="card inputs">
+          <div>
+            <label>Data de início</label><br/>
+            <input type="date" value={startDate} onChange={e=>setStartDate(e.target.value)} />
+          </div>
+          <div>
+            <label>Dias a gerar</label><br/>
+            <input type="number" min="1" max="365" value={days} onChange={e=>setDays(Number(e.target.value))} style={{width:80}} />
+          </div>
+          <div className="controls">
+            <button onClick={exportCSV}>Exportar CSV</button>
+            <button onClick={()=>setDays(30)}>30 dias</button>
+            <button onClick={()=>setDays(60)}>60 dias</button>
+            <button onClick={()=>setDays(365)}>1 ano</button>
+            <label style={{alignItems:'center', display:'flex'}}><input type="checkbox" checked={showOnlyWorking} onChange={e=>setShowOnlyWorking(e.target.checked)} /> Mostrar só TRABALHO</label>
+          </div>
+        </div>
+
+        <div className="card">
+          <div style={{display:'flex', justifyContent:'space-between', alignItems:'center'}}>
+            <strong>Funcionários ({employees.length})</strong>
+            <div>
+              <button onClick={addEmployee}>+ Adicionar</button>
+            </div>
+          </div>
+          <div style={{marginTop:8}}>
+            {employees.map((emp,idx)=> (
+              <div key={emp.id} style={{display:'flex', gap:8, marginBottom:6}}>
+                <input value={emp.name} onChange={e=>updateEmployee(idx,'name', e.target.value)} style={{flex:1}} />
+                <input type="number" min="0" max="7" value={emp.offset} onChange={e=>updateEmployee(idx,'offset', Math.max(0, Math.min(7, Number(e.target.value||0))))} style={{width:70}} />
+                <button onClick={()=>removeEmployee(idx)}>Remover</button>
+              </div>
+            ))}
+            <div style={{fontSize:12, color:'#374151'}}>Offset: 0 = começa na data de início; ciclo 8 dias (6 trabalho + 2 folga).</div>
+          </div>
+        </div>
+
+        <div className="card" style={{overflow:'auto'}}>
+          <table>
+            <thead>
+              <tr><th className="sticky">Nome</th>{dates.map((d,i)=> <th key={i}>{d.toISOString().slice(0,10)}<div style={{fontSize:10}}>{d.toLocaleDateString(undefined,{weekday:'short'})}</div></th>)}</tr>
+            </thead>
+            <tbody>
+              {employees.map((emp,ei)=>(
+                <tr key={emp.id}>
+                  <td className="sticky">{emp.name}</td>
+                  {dates.map((_,di)=>{
+                    const v = cellValue(parseInt(emp.offset||0), di);
+                    if (showOnlyWorking && v==="FOLGA") return <td key={di}></td>;
+                    return <td key={di} className={v==="TRABALHO"?"green":"red"}>{v}</td>
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <footer style={{marginTop:12, fontSize:12, color:'#6b7280'}}>Dica: ajuste offsets para distribuir folgas. Para transformar em app Android, publique este site e use PWABuilder ou Bubblewrap (instruções no README).</footer>
+      </div>
+    );
+  }
+
+  ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+
+</body>
+</html>
